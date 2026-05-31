@@ -1,0 +1,906 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ninja Parkour Quest</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background:
+        radial-gradient(circle at 18% 10%, rgba(255, 255, 255, 0.75), transparent 28%),
+        linear-gradient(135deg, #f2edde, #e6dcc8);
+      color: #202020;
+      font-family: "Trebuchet MS", Arial, sans-serif;
+    }
+
+    .game-shell {
+      width: min(1100px, 96vw);
+      position: relative;
+      padding: 14px;
+    }
+
+    .canvas-wrap {
+      position: relative;
+      border: 3px solid #2a2925;
+      border-radius: 6px;
+      background: #f7f2e8;
+      box-shadow: 0 16px 40px rgba(42, 36, 25, 0.22);
+      overflow: hidden;
+    }
+
+    canvas {
+      width: 100%;
+      display: block;
+      aspect-ratio: 16 / 9;
+      background: #f7f2e8;
+    }
+
+    .hud {
+      pointer-events: none;
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      font-weight: 700;
+      color: #26221d;
+      text-shadow: 1px 1px 0 rgba(255, 255, 255, 0.8);
+    }
+
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      font-size: clamp(14px, 2vw, 20px);
+    }
+
+    .hud-pill {
+      padding: 6px 10px;
+      border: 2px solid #2f2d28;
+      border-radius: 5px;
+      background: rgba(249, 244, 233, 0.78);
+      box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.12);
+    }
+
+    .hud-bottom {
+      position: absolute;
+      left: 50%;
+      bottom: 12px;
+      transform: translateX(-50%);
+      width: min(420px, calc(100% - 26px));
+      text-align: center;
+      font-size: clamp(13px, 1.8vw, 18px);
+    }
+
+    .screen {
+      position: absolute;
+      inset: 0;
+      z-index: 5;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background:
+        repeating-linear-gradient(0deg, rgba(38, 34, 28, 0.035) 0 1px, transparent 1px 10px),
+        rgba(247, 242, 232, 0.9);
+    }
+
+    .panel {
+      max-width: 560px;
+      width: min(100%, 560px);
+      padding: 26px;
+      border: 3px solid #2d2b26;
+      border-radius: 6px;
+      background: rgba(255, 251, 240, 0.92);
+      box-shadow: 5px 5px 0 rgba(0, 0, 0, 0.13);
+      text-align: center;
+    }
+
+    h1,
+    h2 {
+      margin: 0 0 12px;
+      letter-spacing: 0;
+      font-size: clamp(30px, 6vw, 58px);
+      line-height: 1;
+      text-transform: uppercase;
+    }
+
+    h2 {
+      font-size: clamp(28px, 5vw, 48px);
+    }
+
+    .panel p {
+      margin: 10px auto 18px;
+      max-width: 48ch;
+      line-height: 1.45;
+      font-size: clamp(15px, 2vw, 18px);
+    }
+
+    button {
+      appearance: none;
+      border: 3px solid #222;
+      border-radius: 5px;
+      padding: 12px 22px;
+      background: #f6d36b;
+      color: #1d1d1d;
+      cursor: pointer;
+      font: 800 clamp(15px, 2vw, 20px) "Trebuchet MS", Arial, sans-serif;
+      box-shadow: 4px 4px 0 #2f2d28;
+      transition: transform 120ms ease, box-shadow 120ms ease, opacity 120ms ease;
+    }
+
+    button:hover,
+    button:focus-visible {
+      transform: translate(2px, 2px);
+      box-shadow: 2px 2px 0 #2f2d28;
+      outline: none;
+    }
+
+    button:disabled {
+      cursor: wait;
+      opacity: 0.65;
+      transform: none;
+      box-shadow: 4px 4px 0 #2f2d28;
+    }
+
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <main class="game-shell">
+    <div class="canvas-wrap">
+      <canvas id="gameCanvas" width="960" height="540"></canvas>
+
+      <div class="hud" id="hud">
+        <div class="hud-top">
+          <div class="hud-pill" id="scoreText">Punkte: 0</div>
+          <div class="hud-pill" id="heartsText">Herzen: ♥ ♥ ♥</div>
+        </div>
+        <div class="hud-bottom hud-pill" id="dashText">Schatten-Sprint: bereit</div>
+      </div>
+
+      <section class="screen" id="startScreen">
+        <div class="panel">
+          <h1>Ninja Parkour Quest</h1>
+          <p>
+            Hilf Kenji, über Dächer zu springen, Items zu sammeln und das Tor zum nächsten Level zu erreichen.
+            Steuerung: A/D oder Pfeile, Springen mit Leertaste oder Pfeil hoch, Schatten-Sprint mit Shift.
+          </p>
+          <button id="startButton">Grafiken laden...</button>
+        </div>
+      </section>
+
+      <section class="screen hidden" id="endScreen">
+        <div class="panel">
+          <h2 id="endTitle">Level geschafft!</h2>
+          <p id="endText">Kenji hat das Tor erreicht.</p>
+          <button id="restartButton">Nochmal spielen</button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    /*
+      Dieses Spiel wurde als Schulprojekt-Idee für Ninja Parkour Quest erstellt.
+      Die Spielfiguren und Levelteile sind jetzt kleine eingebettete SVG-Grafiken.
+      Das Canvas benutzt diese Grafiken mit drawImage(), statt alles Linie für Linie zu zeichnen.
+    */
+
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const scoreText = document.getElementById("scoreText");
+    const heartsText = document.getElementById("heartsText");
+    const dashText = document.getElementById("dashText");
+    const startScreen = document.getElementById("startScreen");
+    const endScreen = document.getElementById("endScreen");
+    const endTitle = document.getElementById("endTitle");
+    const endText = document.getElementById("endText");
+    const startButton = document.getElementById("startButton");
+    const restartButton = document.getElementById("restartButton");
+
+    const VIEW_WIDTH = 960;
+    const VIEW_HEIGHT = 540;
+    const WORLD_WIDTH = 2500;
+    const GRAVITY = 1750;
+    const MAX_HEARTS = 3;
+
+    let platforms = [];
+    let enemies = [];
+    let items = [];
+    let player;
+    let cameraX = 0;
+    let score = 0;
+    let hearts = MAX_HEARTS;
+    let gameState = "start";
+    let lastTime = 0;
+    let jumpQueued = false;
+    let assetsReady = false;
+
+    const keys = {
+      left: false,
+      right: false,
+      dash: false
+    };
+
+    const graphics = {};
+
+    /*
+      Hier werden die Grafiken gebaut.
+      Sie sind SVG-Bilder direkt im Code, also brauchen wir keine extra Bilddateien.
+    */
+    const spriteSources = {
+      paper: `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">
+          <rect width="960" height="540" fill="#f7f2e8"/>
+          <g stroke="#2b2925" stroke-opacity=".05" stroke-width="1">
+            <path d="M0 24 H960"/><path d="M0 45 H960"/><path d="M0 66 H960"/>
+            <path d="M0 87 H960"/><path d="M0 108 H960"/><path d="M0 129 H960"/>
+            <path d="M0 150 H960"/><path d="M0 171 H960"/><path d="M0 192 H960"/>
+            <path d="M0 213 H960"/><path d="M0 234 H960"/><path d="M0 255 H960"/>
+            <path d="M0 276 H960"/><path d="M0 297 H960"/><path d="M0 318 H960"/>
+            <path d="M0 339 H960"/><path d="M0 360 H960"/><path d="M0 381 H960"/>
+            <path d="M0 402 H960"/><path d="M0 423 H960"/><path d="M0 444 H960"/>
+            <path d="M0 465 H960"/><path d="M0 486 H960"/><path d="M0 507 H960"/>
+          </g>
+          <g opacity=".18">
+            <circle cx="125" cy="90" r="80" fill="#fff8e6"/>
+            <circle cx="790" cy="430" r="120" fill="#e5d7bd"/>
+          </g>
+          <rect x="6" y="6" width="948" height="528" fill="none" stroke="#26231f" stroke-width="3"/>
+        </svg>
+      `,
+      mountain: `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 155">
+          <g fill="none" stroke="#353535" stroke-linecap="round">
+            <path d="M8 140 C75 92 95 36 158 22 C210 38 240 100 312 140" stroke-opacity=".23" stroke-width="4"/>
+            <path d="M58 126 C120 95 128 54 164 45 C205 64 226 104 274 132" stroke-opacity=".12" stroke-width="2"/>
+            <path d="M85 105 H230" stroke-opacity=".08" stroke-width="2"/>
+            <path d="M72 119 H246" stroke-opacity=".08" stroke-width="2"/>
+            <path d="M105 90 H205" stroke-opacity=".08" stroke-width="2"/>
+          </g>
+        </svg>
+      `,
+      cloud: `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 70">
+          <path d="M10 46 C22 30 38 38 43 41 C51 13 86 12 94 40 C108 33 128 39 132 54 L14 54"
+            fill="none" stroke="#333" stroke-opacity=".25" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      `,
+      bamboo: `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 165 260">
+          <g fill="none" stroke-linecap="round">
+            <g stroke="#284b33" stroke-opacity=".42" stroke-width="5">
+              <path d="M32 12 C28 70 24 132 18 246"/>
+              <path d="M60 2 C55 71 51 139 42 254"/>
+              <path d="M95 24 C90 88 84 158 78 255"/>
+              <path d="M126 42 C120 100 116 170 110 252"/>
+            </g>
+            <g stroke="#284b33" stroke-opacity=".35" stroke-width="2">
+              <path d="M26 45 H39"/><path d="M22 82 H36"/><path d="M20 120 H32"/><path d="M17 161 H30"/><path d="M14 202 H27"/>
+              <path d="M54 38 H67"/><path d="M51 76 H64"/><path d="M48 116 H60"/><path d="M45 158 H58"/><path d="M41 202 H55"/>
+              <path d="M89 62 H102"/><path d="M86 102 H99"/><path d="M83 142 H96"/><path d="M80 184 H92"/>
+              <path d="M119 80 H132"/><path d="M116 120 H129"/><path d="M113 162 H125"/><path d="M111 204 H123"/>
+            </g>
+            <g stroke="#2d5c3d" stroke-opacity=".42" stroke-width="2">
+              <path d="M45 48 C70 22 93 31 112 48 C85 54 65 58 45 48"/>
+              <path d="M22 88 C1 70 -6 48 13 34 C16 58 23 72 22 88"/>
+              <path d="M84 108 C111 83 138 88 154 107 C125 112 105 115 84 108"/>
+              <path d="M58 150 C34 132 30 108 48 94 C50 116 56 133 58 150"/>
+            </g>
+          </g>
+        </svg>
+      `,
+      water: `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 44">
+          <g fill="none" stroke="#24465a" stroke-opacity=".48" stroke-width="4" stroke-linecap="round">
+            <path d="M4 20 C16 8 28 8 40 20 S64 32 76 20 S100 8 112 20 S136 32 148 20 S172 8 184 20 S208 32 220 20 S244 8 256 20"/>
+            <path d="M22 33 C34 25 46 25 58 33 S82 41 94 33 S118 25 130 33 S154 41 166 33 S190 25 202 33 S226 41 238 33"/>
+          </g>
+        </svg>
+      `,
+      startFlag: `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 120">
+          <g fill="none" stroke="#242424" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M36 104 L32 24" stroke-width="6"/>
+            <path d="M34 25 L92 34 L55 62 L35 57 Z" fill="#ef8d8a" stroke-width="4"/>
+            <path d="M44 35 C58 39 68 40 82 42" stroke-width="2" stroke-opacity=".35"/>
+            <path d="M20 106 H78" stroke-width="5"/>
+          </g>
+          <text x="10" y="18" font-family="Trebuchet MS, Arial" font-size="20" font-weight="700" fill="#222">Start</text>
+        </svg>
+      `,
+      stonePlatform: `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 170">
+          <rect x="6" y="26" width="328" height="138" fill="#d8d0c4"/>
+          <rect x="0" y="7" width="340" height="30" fill="#c8beae"/>
+          <g stroke="#272727" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="6" y="26" width="328" height="138" fill="none" stroke-width="4"/>
+            <rect x="0" y="7" width="340" height="30" fill="none" stroke-width="4"/>
+            <g stroke-opacity=".16" stroke-width="2">
+              <path d="M8 164 L166 26"/><path d="M40 164 L198 26"/><path d="M72 164 L230 26"/>
+              <path d="M104 164 L262 26"/><path d="M136 164 L294 26"/><path d="M168 164 L326 26"/>
+              <path d="M200 164 L334 47"/><path d="M232 164 L334 75"/>
+            </g>
+            <g stroke-opacity=".23" stroke-width="2">
+              <rect x="34" y="72" width="36" height="15"/>
+              <rect x="108" y="54" width="42" height="14"/>
+              <rect x="190" y="90" width="45" height="16"/>
+              <rect x="263" y="60" width="34" height="14"/>
+            </g>
+          </g>
+        </svg>
+      `,
+      roofPlatform: `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 490 310">
+          <rect x="54" y="88" width="382" height="210" fill="#d9d1c5"/>
+          <g stroke="#262626" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="54" y="88" width="382" height="210" fill="none" stroke-width="4"/>
+            <g stroke-opacity=".13" stroke-width="2">
+              <path d="M58 298 L266 88"/><path d="M98 298 L306 88"/><path d="M138 298 L346 88"/>
+              <path d="M178 298 L386 88"/><path d="M218 298 L426 88"/><path d="M258 298 L436 120"/>
+            </g>
+            <g stroke-opacity=".22" stroke-width="2">
+              <rect x="102" y="155" width="52" height="44"/>
+              <path d="M128 155 V199"/><path d="M102 177 H154"/>
+              <rect x="242" y="180" width="58" height="48"/>
+              <path d="M271 180 V228"/><path d="M242 204 H300"/>
+              <rect x="350" y="145" width="48" height="40"/>
+              <path d="M374 145 V185"/><path d="M350 165 H398"/>
+            </g>
+            <path d="M20 84 C118 32 370 32 470 84 L438 110 C316 78 168 78 52 110 Z" fill="#b8ad9e" stroke-width="5"/>
+            <path d="M43 109 C160 76 330 76 448 109" fill="none" stroke-width="4"/>
+            <g stroke-opacity=".34" stroke-width="2">
+              <path d="M84 71 L68 108"/><path d="M126 58 L112 101"/><path d="M168 49 L156 96"/>
+              <path d="M210 44 L204 92"/><path d="M252 44 L252 91"/><path d="M294 47 L302 93"/>
+              <path d="M336 55 L350 101"/><path d="M378 68 L397 108"/>
+            </g>
+          </g>
+        </svg>
+      `,
+      gate: `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 260">
+          <text x="38" y="24" font-family="Trebuchet MS, Arial" font-size="22" font-weight="700" fill="#202020">Nächstes</text>
+          <text x="70" y="48" font-family="Trebuchet MS, Arial" font-size="22" font-weight="700" fill="#202020">Level</text>
+          <rect x="45" y="96" width="120" height="150" fill="#c9b99e"/>
+          <path d="M15 91 C55 42 154 42 195 91 L174 120 C125 103 83 103 36 120 Z" fill="#a99c8d"/>
+          <g fill="none" stroke="#262626" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M15 91 C55 42 154 42 195 91 L174 120 C125 103 83 103 36 120 Z" stroke-width="5"/>
+            <rect x="45" y="96" width="120" height="150" stroke-width="5"/>
+            <path d="M105 100 V244" stroke-width="4"/>
+            <path d="M61 120 V238 M83 118 V239 M127 118 V239 M149 120 V238" stroke-opacity=".24" stroke-width="2"/>
+            <path d="M58 245 H152" stroke-width="5"/>
+            <circle cx="96" cy="174" r="5" stroke-width="3"/>
+            <circle cx="115" cy="174" r="5" stroke-width="3"/>
+            <g stroke-opacity=".25" stroke-width="2">
+              <path d="M52 244 L164 96"/><path d="M78 246 L166 128"/><path d="M110 246 L166 168"/>
+            </g>
+          </g>
+        </svg>
+      `,
+      kenji: `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 58 76">
+          <g stroke="#151515" stroke-linecap="round" stroke-linejoin="round">
+            <ellipse cx="29" cy="18" rx="18" ry="17" fill="#171717" stroke-width="4"/>
+            <rect x="11" y="30" width="36" height="28" rx="8" fill="#171717" stroke-width="4"/>
+            <path d="M14 39 L4 55" stroke-width="7"/>
+            <path d="M44 39 L54 55" stroke-width="7"/>
+            <path d="M22 56 L14 72" stroke-width="8"/>
+            <path d="M36 56 L44 72" stroke-width="8"/>
+            <path d="M10 15 H48 V26 H10 Z" fill="#eee8d9" stroke-width="3"/>
+            <path d="M12 26 H46" stroke-width="3"/>
+          </g>
+          <rect x="18" y="18" width="7" height="5" fill="#5dd8ff"/>
+          <rect x="33" y="18" width="7" height="5" fill="#5dd8ff"/>
+          <path d="M13 41 H45" stroke="#c63838" stroke-width="6" stroke-linecap="round"/>
+          <path d="M43 14 C54 7 58 10 52 18" fill="none" stroke="#c63838" stroke-width="5" stroke-linecap="round"/>
+          <path d="M9 31 C18 36 38 36 48 31" fill="none" stroke="#ffffff" stroke-opacity=".12" stroke-width="3"/>
+        </svg>
+      `,
+      enemy: `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 62 76">
+          <g stroke="#161616" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M49 58 L59 10" stroke-width="4"/>
+            <path d="M59 10 L50 19 L57 21 Z" fill="#d8d0c0" stroke-width="3"/>
+            <ellipse cx="29" cy="18" rx="17" ry="16" fill="#383634" stroke-width="4"/>
+            <rect x="12" y="31" width="34" height="27" rx="8" fill="#383634" stroke-width="4"/>
+            <path d="M15 40 L5 56" stroke-width="6"/>
+            <path d="M42 40 L52 56" stroke-width="6"/>
+            <path d="M22 56 L14 72" stroke-width="7"/>
+            <path d="M36 56 L44 72" stroke-width="7"/>
+            <path d="M11 15 H47 V25 H11 Z" fill="#eee8d9" stroke-width="3"/>
+          </g>
+          <rect x="19" y="18" width="6" height="4" fill="#f8f4e8"/>
+          <rect x="33" y="18" width="6" height="4" fill="#f8f4e8"/>
+          <path d="M15 41 H43" stroke="#743b35" stroke-width="5" stroke-linecap="round"/>
+        </svg>
+      `,
+      coin: `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+          <ellipse cx="20" cy="20" rx="13" ry="16" fill="#f2c84a" stroke="#6f5620" stroke-width="3"/>
+          <path d="M18 9 C25 17 25 24 18 31" fill="none" stroke="#6f5620" stroke-opacity=".45" stroke-width="2"/>
+          <path d="M13 17 H26 M13 23 H26" stroke="#fff5ad" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      `,
+      crystal: `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 42 42">
+          <path d="M21 2 L38 16 L28 40 H12 L4 16 Z" fill="#73d7ff" stroke="#1c6681" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M21 2 L22 40 M4 16 H38 M12 40 L18 16 L21 2 L25 16 L28 40" fill="none" stroke="#e8fbff" stroke-opacity=".65" stroke-width="2"/>
+        </svg>
+      `,
+      scroll: `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 36">
+          <rect x="8" y="10" width="28" height="16" fill="#ead39a" stroke="#6f5531" stroke-width="3"/>
+          <circle cx="8" cy="18" r="8" fill="#ead39a" stroke="#6f5531" stroke-width="3"/>
+          <circle cx="36" cy="18" r="8" fill="#ead39a" stroke="#6f5531" stroke-width="3"/>
+          <path d="M15 16 H29 M15 21 H26" stroke="#6f5531" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      `,
+      heart: `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 42 40">
+          <path d="M21 36 C-2 19 6 4 18 10 C24 1 43 8 34 24 C31 29 26 33 21 36 Z"
+            fill="#e55454" stroke="#692323" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M13 13 C17 9 21 12 21 12" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      `
+    };
+
+    function loadSprite(name, svg) {
+      return new Promise((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = reject;
+        image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg.trim());
+        graphics[name] = image;
+      });
+    }
+
+    function loadAllSprites() {
+      startButton.disabled = true;
+      const jobs = Object.entries(spriteSources).map(([name, svg]) => loadSprite(name, svg));
+
+      Promise.all(jobs).then(() => {
+        assetsReady = true;
+        startButton.disabled = false;
+        startButton.textContent = "Spiel starten";
+      });
+    }
+
+    function drawSprite(image, x, y, w, h, flip = false, alpha = 1) {
+      if (!image || !image.complete) return;
+
+      ctx.save();
+      ctx.globalAlpha = ctx.globalAlpha * alpha;
+
+      if (flip) {
+        ctx.translate(x + w, y);
+        ctx.scale(-1, 1);
+        ctx.drawImage(image, 0, 0, w, h);
+      } else {
+        ctx.drawImage(image, x, y, w, h);
+      }
+
+      ctx.restore();
+    }
+
+    // Kleine Hilfsfunktion, damit Werte nicht zu klein oder zu groß werden.
+    function clamp(value, min, max) {
+      return Math.max(min, Math.min(max, value));
+    }
+
+    // Rechteck-Kollision: Wird für Spieler, Gegner, Items und Zieltor benutzt.
+    function rectsTouch(a, b) {
+      return (
+        a.x < b.x + b.w &&
+        a.x + a.w > b.x &&
+        a.y < b.y + b.h &&
+        a.y + a.h > b.y
+      );
+    }
+
+    class Platform {
+      constructor(x, y, w, h, kind = "stone") {
+        this.x = x;
+        this.y = y;
+        this.w = w;
+        this.h = h;
+        this.kind = kind;
+      }
+
+      draw() {
+        if (this.kind === "roof") {
+          drawSprite(graphics.roofPlatform, this.x - 28, this.y - 38, this.w + 56, this.h + 48);
+        } else {
+          drawSprite(graphics.stonePlatform, this.x - 10, this.y - 18, this.w + 20, this.h + 18);
+        }
+      }
+    }
+
+    class Enemy {
+      constructor(x, platform, minX, maxX, speed) {
+        this.w = 34;
+        this.h = 50;
+        this.x = x;
+        this.y = platform.y - this.h;
+        this.minX = minX;
+        this.maxX = maxX;
+        this.speed = speed;
+        this.direction = 1;
+      }
+
+      update(dt) {
+        this.x += this.speed * this.direction * dt;
+
+        if (this.x < this.minX || this.x + this.w > this.maxX) {
+          this.direction *= -1;
+          this.x = clamp(this.x, this.minX, this.maxX - this.w);
+        }
+      }
+
+      draw() {
+        drawSprite(graphics.enemy, this.x - 8, this.y - 10, this.w + 22, this.h + 18, this.direction < 0);
+      }
+    }
+
+    class Item {
+      constructor(type, x, y) {
+        this.type = type;
+        this.x = x;
+        this.y = y;
+        this.w = 30;
+        this.h = 30;
+        this.collected = false;
+      }
+
+      collect() {
+        if (this.collected) return;
+        this.collected = true;
+
+        if (this.type === "coin") score += 10;
+        if (this.type === "crystal") score += 50;
+        if (this.type === "scroll") score += 100;
+        if (this.type === "heart") hearts = clamp(hearts + 1, 0, MAX_HEARTS);
+      }
+
+      draw() {
+        if (this.collected) return;
+        drawSprite(graphics[this.type], this.x, this.y, this.w, this.h);
+      }
+    }
+
+    class Player {
+      constructor() {
+        this.w = 34;
+        this.h = 54;
+        this.spawnX = 92;
+        this.spawnY = 420 - this.h;
+        this.x = this.spawnX;
+        this.y = this.spawnY;
+        this.vx = 0;
+        this.vy = 0;
+        this.facing = 1;
+        this.onGround = false;
+        this.dashUntil = 0;
+        this.cooldownUntil = 0;
+        this.invulnerableUntil = 0;
+      }
+
+      resetPosition() {
+        this.x = this.spawnX;
+        this.y = this.spawnY;
+        this.vx = 0;
+        this.vy = 0;
+      }
+
+      isDashing(now) {
+        return now < this.dashUntil;
+      }
+
+      canDash(now) {
+        return now >= this.cooldownUntil && !this.isDashing(now);
+      }
+
+      startDash(now) {
+        this.dashUntil = now + 1000;
+        this.cooldownUntil = this.dashUntil + 5000;
+      }
+
+      update(dt, now) {
+        const oldY = this.y;
+        let move = 0;
+
+        if (keys.left) move -= 1;
+        if (keys.right) move += 1;
+
+        if (move !== 0) this.facing = move;
+
+        if (keys.dash && this.canDash(now)) {
+          this.startDash(now);
+        }
+
+        const speed = this.isDashing(now) ? 455 : 245;
+        this.vx = move * speed;
+
+        if (jumpQueued && this.onGround) {
+          this.vy = -720;
+          this.onGround = false;
+        }
+
+        this.x += this.vx * dt;
+        this.x = clamp(this.x, 0, WORLD_WIDTH - this.w);
+
+        this.vy += GRAVITY * dt;
+        this.y += this.vy * dt;
+        this.onGround = false;
+
+        // Plattform-Landung: Nur wenn Kenji von oben kommt, landet er auf der Plattform.
+        for (const platform of platforms) {
+          const wasAbove = oldY + this.h <= platform.y + 8;
+          const isFalling = this.vy >= 0;
+          const overlapsX = this.x + this.w > platform.x && this.x < platform.x + platform.w;
+          const reachedTop = this.y + this.h >= platform.y && this.y + this.h <= platform.y + 42;
+
+          if (wasAbove && isFalling && overlapsX && reachedTop) {
+            this.y = platform.y - this.h;
+            this.vy = 0;
+            this.onGround = true;
+          }
+        }
+
+        if (this.y > VIEW_HEIGHT + 180) {
+          this.resetPosition();
+        }
+      }
+
+      hurt(now) {
+        if (now < this.invulnerableUntil) return;
+
+        hearts -= 1;
+        this.invulnerableUntil = now + 1200;
+
+        if (hearts <= 0) {
+          endGame("gameover");
+        } else {
+          this.resetPosition();
+        }
+      }
+
+      draw(now) {
+        const dashing = this.isDashing(now);
+        const flip = this.facing < 0;
+
+        ctx.save();
+
+        if (now < this.invulnerableUntil) {
+          ctx.globalAlpha = 0.55 + Math.sin(now / 60) * 0.25;
+        }
+
+        if (dashing) {
+          drawSprite(graphics.kenji, this.x - this.facing * 34, this.y - 7, this.w + 18, this.h + 20, flip, 0.28);
+          ctx.globalAlpha = ctx.globalAlpha * 0.58;
+        }
+
+        drawSprite(graphics.kenji, this.x - 9, this.y - 9, this.w + 18, this.h + 20, flip);
+        ctx.restore();
+      }
+    }
+
+    function createLevel() {
+      platforms = [
+        new Platform(0, 420, 300, 120, "stone"),
+        new Platform(430, 350, 340, 190, "roof"),
+        new Platform(980, 285, 430, 255, "roof"),
+        new Platform(1540, 375, 170, 165, "stone"),
+        new Platform(1880, 350, 520, 190, "roof")
+      ];
+
+      enemies = [
+        new Enemy(1110, platforms[2], 1035, 1340, 48),
+        new Enemy(1586, platforms[3], 1550, 1680, 36)
+      ];
+
+      items = [
+        new Item("coin", 505, 300),
+        new Item("coin", 648, 300),
+        new Item("crystal", 1085, 232),
+        new Item("coin", 1238, 230),
+        new Item("crystal", 1330, 230),
+        new Item("scroll", 1608, 322),
+        new Item("heart", 2012, 300),
+        new Item("coin", 2142, 300),
+        new Item("scroll", 2290, 292)
+      ];
+
+      player = new Player();
+    }
+
+    function startGame() {
+      if (!assetsReady) return;
+
+      createLevel();
+      score = 0;
+      hearts = MAX_HEARTS;
+      cameraX = 0;
+      gameState = "playing";
+      startScreen.classList.add("hidden");
+      endScreen.classList.add("hidden");
+      updateHud(performance.now());
+    }
+
+    function endGame(result) {
+      gameState = result;
+      endTitle.textContent = result === "won" ? "Level geschafft!" : "Game Over";
+      endText.textContent = result === "won"
+        ? `Kenji hat das Tor erreicht. Punkte: ${score}`
+        : `Kenji hat keine Herzen mehr. Punkte: ${score}`;
+      endScreen.classList.remove("hidden");
+    }
+
+    function updateGame(dt, now) {
+      player.update(dt, now);
+      jumpQueued = false;
+
+      for (const enemy of enemies) {
+        enemy.update(dt);
+        if (rectsTouch(player, enemy)) {
+          player.hurt(now);
+        }
+      }
+
+      for (const item of items) {
+        if (!item.collected && rectsTouch(player, item)) {
+          item.collect();
+        }
+      }
+
+      const goal = { x: 2245, y: 220, w: 130, h: 210 };
+      if (rectsTouch(player, goal)) {
+        endGame("won");
+      }
+
+      cameraX = clamp(player.x - 320, 0, WORLD_WIDTH - VIEW_WIDTH);
+      updateHud(now);
+    }
+
+    function updateHud(now) {
+      const heartSymbols = "♥ ".repeat(Math.max(hearts, 0)).trim();
+      scoreText.textContent = `Punkte: ${score}`;
+      heartsText.textContent = `Herzen: ${heartSymbols || "-"}`;
+
+      if (!player) {
+        dashText.textContent = "Schatten-Sprint: bereit";
+        return;
+      }
+
+      if (player.isDashing(now)) {
+        const left = Math.ceil((player.dashUntil - now) / 100) / 10;
+        dashText.textContent = `Schatten-Sprint: aktiv (${left.toFixed(1)}s)`;
+      } else if (player.canDash(now)) {
+        dashText.textContent = "Schatten-Sprint: bereit";
+      } else {
+        const left = Math.ceil((player.cooldownUntil - now) / 1000);
+        dashText.textContent = `Schatten-Sprint: Cooldown ${left}s`;
+      }
+    }
+
+    function drawGame(now) {
+      if (!assetsReady) {
+        drawLoadingCanvas();
+        return;
+      }
+
+      ctx.clearRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
+      drawSprite(graphics.paper, 0, 0, VIEW_WIDTH, VIEW_HEIGHT);
+      drawFarBackground();
+
+      ctx.save();
+      ctx.translate(-cameraX, 0);
+
+      drawGapWater();
+      drawSprite(graphics.startFlag, 34, 314, 116, 126);
+
+      for (const platform of platforms) platform.draw();
+      for (const item of items) item.draw();
+      for (const enemy of enemies) enemy.draw();
+
+      drawSprite(graphics.gate, 2210, 188, 200, 248);
+      if (player) player.draw(now);
+
+      ctx.restore();
+    }
+
+    function drawLoadingCanvas() {
+      ctx.fillStyle = "#f7f2e8";
+      ctx.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
+      ctx.fillStyle = "#222";
+      ctx.font = "700 32px Trebuchet MS";
+      ctx.textAlign = "center";
+      ctx.fillText("Grafiken werden geladen...", VIEW_WIDTH / 2, VIEW_HEIGHT / 2);
+      ctx.textAlign = "start";
+    }
+
+    function drawFarBackground() {
+      ctx.save();
+      ctx.translate(-cameraX * 0.25, 0);
+
+      drawSprite(graphics.mountain, 80, 235, 290, 140);
+      drawSprite(graphics.mountain, 560, 228, 330, 150);
+      drawSprite(graphics.mountain, 1220, 232, 360, 160);
+      drawSprite(graphics.mountain, 1840, 230, 320, 145);
+
+      drawSprite(graphics.cloud, 430, 92, 120, 60);
+      drawSprite(graphics.cloud, 1160, 72, 132, 62);
+      drawSprite(graphics.cloud, 1760, 105, 122, 58);
+
+      drawSprite(graphics.bamboo, 210, 138, 150, 250);
+      drawSprite(graphics.bamboo, 360, 175, 120, 205);
+      drawSprite(graphics.bamboo, 880, 152, 145, 230);
+      drawSprite(graphics.bamboo, 1530, 130, 150, 255);
+      drawSprite(graphics.bamboo, 1960, 120, 155, 260);
+      drawSprite(graphics.bamboo, 2360, 160, 130, 210);
+
+      ctx.restore();
+    }
+
+    function drawGapWater() {
+      const gaps = [
+        [305, 425],
+        [772, 978],
+        [1412, 1538],
+        [1712, 1878]
+      ];
+
+      for (const [start, end] of gaps) {
+        drawSprite(graphics.water, start, 454, end - start, 42);
+      }
+    }
+
+    function handleKeyDown(event) {
+      if (["ArrowLeft", "ArrowRight", "ArrowUp", "Space", "ShiftLeft", "ShiftRight"].includes(event.code)) {
+        event.preventDefault();
+      }
+
+      if (event.code === "ArrowLeft" || event.code === "KeyA") keys.left = true;
+      if (event.code === "ArrowRight" || event.code === "KeyD") keys.right = true;
+      if (event.code === "ShiftLeft" || event.code === "ShiftRight") keys.dash = true;
+      if (event.code === "Space" || event.code === "ArrowUp") jumpQueued = true;
+    }
+
+    function handleKeyUp(event) {
+      if (event.code === "ArrowLeft" || event.code === "KeyA") keys.left = false;
+      if (event.code === "ArrowRight" || event.code === "KeyD") keys.right = false;
+      if (event.code === "ShiftLeft" || event.code === "ShiftRight") keys.dash = false;
+    }
+
+    function gameLoop(now) {
+      const dt = Math.min((now - lastTime) / 1000, 0.033);
+      lastTime = now;
+
+      if (gameState === "playing") {
+        updateGame(dt, now);
+      }
+
+      drawGame(now);
+      requestAnimationFrame(gameLoop);
+    }
+
+    startButton.addEventListener("click", startGame);
+    restartButton.addEventListener("click", startGame);
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keyup", handleKeyUp);
+
+    loadAllSprites();
+    createLevel();
+    updateHud(performance.now());
+    requestAnimationFrame(gameLoop);
+  </script>
+</body>
+</html>
